@@ -34,6 +34,7 @@ npm run registry:build
 - Uses shadcn-style Tailwind utility classes and semantic tokens.
 - Uses local shadcn component files where needed (`button`, `tabs`).
 - Demo/base styles live in `src/index.css`.
+- Modifier-click block selections retain the theme's foreground color, including when the browser hides the native selection highlight. Selection does not change the serialized content.
 
 ## Registry
 
