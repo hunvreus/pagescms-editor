@@ -1,4 +1,4 @@
-import { prepareTemplateHtml, templateExtensions, templateSyntax } from './preserve'
+import { prepareTemplateHtml, serializeEditorMarkdown, TemplateListItem, templateExtensions, templateSyntax } from './preserve'
 import type { PreserveRule } from './preserve'
 import { createMarkdownHtmlExtensions, createMarkdownParser, selectClickedText, pasteKeptHtml, sanitizeEditorHtml } from "./html-policy";
 import type { MarkdownHtmlPolicy } from "./html-policy";
@@ -354,7 +354,9 @@ function ConfiguredEditor({
   );
   const editor = useEditor({
     extensions: [
+      TemplateListItem,
       StarterKit.configure({
+        listItem: false,
         blockquote: false,
         paragraph: false,
         link: false,
@@ -454,7 +456,7 @@ function ConfiguredEditor({
     onUpdate: ({ editor: nextEditor }) => {
       const nextValue =
         format === "markdown"
-          ? normalizedMarkdown(nextEditor.getMarkdown())
+          ? normalizedMarkdown(serializeEditorMarkdown(nextEditor))
           : serializeEditorHtml(nextEditor, syntax)
               .replace(/<img\b[^>]*\bsrc="blob:[^"]*"[^>]*>/g, "")
               .replace(/\sdata-upload-id="[^"]*"/g, "")
@@ -520,7 +522,7 @@ function ConfiguredEditor({
     if (!formatChanged && externalValue === lastEmittedValueRef.current) return;
     pendingValuesRef.current = [];
 
-    const current = format === "markdown" ? normalizedMarkdown(editor.getMarkdown()) : serializeEditorHtml(editor, syntax);
+    const current = format === "markdown" ? normalizedMarkdown(serializeEditorMarkdown(editor)) : serializeEditorHtml(editor, syntax);
     const hasChanged = externalValue !== current;
 
     if (hasChanged) {

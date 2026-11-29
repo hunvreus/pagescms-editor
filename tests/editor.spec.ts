@@ -99,6 +99,14 @@ test("preserves Hugo tags and custom template delimiters through two visual edit
     "Before {{% note %}}text{{% /note %}} and [[% *literal* %]] after.",
     "{{<highlight go>}}fmt.Println(1){{</highlight>}}",
     "{{</* note */>}}",
+    'Before multiline\n{{< embed\n\nurl="x"\n>}}\nAfter multiline',
+    '{{<figure src="a.png">}} {{<br>}}',
+    'Left\n{{< embed\nurl="x"\n>}}\n\nRight',
+    'Left\n\n{{< embed\nurl="x"\n>}}\nRight',
+    '- Before\n  {{< embed\n  url="x"\n  >}}\n  After\n- Next',
+    '{{< details summary="More" >}}\nHidden **text**\n{{< /details >}}',
+    '[{{< icon "x" >}} Docs]({{< ref "a.md" >}})',
+    '[Docs {{< icon "y" >}}](/local) and [{{< icon "z" >}}](/only)',
     '{{<button label="Docs">}}',
     '[**Docs**]({{< ref "docs/intro.md" >}}) and [Intro]({{<relref "docs/intro.md">}}#intro "Intro")',
     '![Alt]({{< asset "a.png" >}})',
@@ -109,7 +117,8 @@ test("preserves Hugo tags and custom template delimiters through two visual edit
   await page.getByRole("textbox").fill(source);
   for (let edit = 1; edit <= 2; edit++) {
     await page.getByRole("tab", { name: "Editor" }).click();
-    await expect(page.locator(".ProseMirror [data-editor-template]")).toHaveCount(8);
+    await expect(page.locator(".ProseMirror [data-editor-template]")).toHaveCount(19);
+    await expect(page.locator(".ProseMirror a > [data-editor-template]")).toHaveCount(3);
     await expect(page.getByRole("link", {name: "Docs", exact: true})).toHaveAttribute("href", '{{< ref "docs/intro.md" >}}');
     await expect(page.locator(".ProseMirror img[alt=Alt]")).toHaveCount(1);
     await page.locator(".ProseMirror p").last().click();
