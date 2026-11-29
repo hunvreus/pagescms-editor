@@ -98,7 +98,7 @@ Use the `preserve` prop for template tags in Markdown or HTML:
 />
 ```
 
-The Hugo preset keeps each `{{< … >}}` or `{{% … %}}` tag intact, including quoted arguments and line breaks. Surrounding prose stays editable. For simple Liquid expressions and tags, supply both `{ start: "{{", end: "}}" }` and `{ start: "{%", end: "%}" }`. Custom delimiters match literally through the first closing string. Use source editing for templates containing HTML markup.
+The Hugo preset keeps each `{{< … >}}` or `{{% … %}}` tag intact, including quoted arguments and line breaks. Surrounding prose stays editable. For simple Liquid expressions and tags, supply both `{ start: "{{", end: "}}" }` and `{ start: "{%", end: "%}" }`. Custom delimiters match literally through the first closing string. Shortcodes can supply Markdown link and image destinations, including `[Docs]({{< ref "docs/intro.md" >}})`. Compact tags such as `{{<highlight go>}}` and escaped tags such as `{{</* note */>}}` are supported. In text, the editor inserts a space after `{{<` when compact syntax could be read as an HTML element or attribute assignment. Use source editing for templates containing HTML markup, Liquid raw blocks, or paired shortcodes that depend on exact blank lines.
 
 `markdownHtml` uses CSS selectors to control HTML in Markdown and HTML modes:
 

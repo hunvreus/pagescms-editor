@@ -97,6 +97,11 @@ test("preserves Hugo tags and custom template delimiters through two visual edit
   const source = [
     '{{< embed\nurl="https://example.org/photos/"\ntitle="Photo >}} gallery"\n>}}',
     "Before {{% note %}}text{{% /note %}} and [[% *literal* %]] after.",
+    "{{<highlight go>}}fmt.Println(1){{</highlight>}}",
+    "{{</* note */>}}",
+    '{{<button label="Docs">}}',
+    '[**Docs**]({{< ref "docs/intro.md" >}}) and [Intro]({{<relref "docs/intro.md">}}#intro "Intro")',
+    '![Alt]({{< asset "a.png" >}})',
     "Tail",
   ].join("\n\n");
   await page.goto("/");
@@ -104,12 +109,14 @@ test("preserves Hugo tags and custom template delimiters through two visual edit
   await page.getByRole("textbox").fill(source);
   for (let edit = 1; edit <= 2; edit++) {
     await page.getByRole("tab", { name: "Editor" }).click();
-    await expect(page.locator(".ProseMirror [data-editor-template]")).toHaveCount(4);
+    await expect(page.locator(".ProseMirror [data-editor-template]")).toHaveCount(8);
+    await expect(page.getByRole("link", {name: "Docs", exact: true})).toHaveAttribute("href", '{{< ref "docs/intro.md" >}}');
+    await expect(page.locator(".ProseMirror img[alt=Alt]")).toHaveCount(1);
     await page.locator(".ProseMirror p").last().click();
     await page.keyboard.press("End");
     await page.keyboard.type("!");
     await page.getByRole("tab", { name: "Source" }).click();
-    await expect(page.getByRole("textbox")).toHaveValue(source + "!".repeat(edit));
+    await expect(page.getByRole("textbox")).toHaveValue(source.replace("{{<button", "{{< button") + "!".repeat(edit));
   }
 });
 

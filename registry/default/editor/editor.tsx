@@ -12,7 +12,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import { initializeEditorDocument, serializeEditorHtml } from "./document";
 import type { ImageBinder } from "./image";
-import { ImageLink, LinkedImageParagraph, UploadableImage, imageLinkHref } from "./image";
+import { ImageLink, LinkedImageParagraph, imageWithTemplates, imageLinkHref } from "./image";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableHeader from "@tiptap/extension-table-header";
@@ -317,7 +317,7 @@ function ConfiguredEditor({
   const [imageAltText, setImageAltText] = useState("");
   const bubbleMenuRef = useRef<HTMLDivElement>(null);
   const linkInputRef = useRef<HTMLInputElement>(null);
-  const syntax = useMemo(() => templateSyntax(preserve), [preserve])
+  const [syntax] = useState(() => templateSyntax(preserve))
   const normalizedMarkdown = (text: string) => syntax.transformAround(text, normalizeMarkdown)
   const lastEmittedValueRef = useRef<string>(
     format === "markdown" ? normalizedMarkdown(value) : value,
@@ -348,7 +348,7 @@ function ConfiguredEditor({
   const bindImageRef = useRef(bindImage);
   bindImageRef.current = bindImage;
   const htmlExtensions = useMemo(() => createMarkdownHtmlExtensions(markdownHtml), [markdownHtml]);
-  const markdownParser = useMemo(() => createMarkdownParser(), []);
+  const markdownParser = useMemo(() => createMarkdownParser(syntax), [syntax]);
   const [initialContent] = useState(() =>
     format === "html" ? prepareTemplateHtml(value || "<p></p>", syntax, raw => sanitizeEditorHtml(raw, markdownHtml)) : value,
   );
@@ -369,7 +369,7 @@ function ConfiguredEditor({
           target: null,
         },
       }),
-      UploadableImage.configure(bindImage ? { bindImage: (image, source) => bindImageRef.current?.(image, source) } : {}),
+      imageWithTemplates(syntax).configure(bindImage ? { bindImage: (image, source) => bindImageRef.current?.(image, source) } : {}),
       MarkdownBlockquote,
       GithubAlertMarker,
       LinkedImageParagraph,
