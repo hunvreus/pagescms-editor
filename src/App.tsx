@@ -203,6 +203,7 @@ export default function App() {
                 value={markdownValue}
                 onChange={setMarkdownValue}
                 format="markdown"
+                preserve={["hugo-shortcodes", { start: "[[%", end: "%]]" }]}
                 markdownHtml={{ keep: ["div.callout", "details", "summary", "span.badge"], strip: ["div.legacy"], drop: [".discard"] }}
                 enableImages
                 enableImagePasteDrop
@@ -255,9 +256,8 @@ export default function App() {
             own modal or picker, plus <code className={inlineCodeClass}>onUploadImage</code> for paste/drop uploads.
           </p>
           <p className="mt-4 leading-relaxed">
-            During uploads, the editor inserts a temporary local preview immediately, then preloads the final uploaded
-            URL before swapping <code className={inlineCodeClass}>src</code>. If preload fails or times out, it keeps
-            the temporary preview and marks an upload error on that image.
+            During uploads, the editor shows a temporary local preview. Once the upload succeeds, it saves the
+            permanent image URL even if the preview fails to load.
           </p>
           <HighlightedCode
             dark={resolvedIsDark}
@@ -457,7 +457,7 @@ export function EditorWithSourceToggle() {
                   </td>
                   <td className="p-2 align-top">
                     <code className={inlineCodeClass}>
-                      (file, ctx) =&gt; {"{ src, alt?, title? }"} | null | Promise&lt;{"{ src, alt?, title? }"} | null&gt;
+                      (file, ctx) =&gt; {"{ src, previewSrc?, alt?, title? }"} | null | Promise&lt;{"{ src, previewSrc?, alt?, title? }"} | null&gt;
                     </code>
                   </td>
                   <td className="p-2 align-top">-</td>

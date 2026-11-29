@@ -9,7 +9,7 @@ export type SlashItem = {
   command: (params: { editor: Editor; range: { from: number; to: number } }) => void;
 };
 
-type CommandsListProps = {
+export type CommandsListProps = {
   items: SlashItem[];
   command: (item: SlashItem) => void;
 };
@@ -66,7 +66,7 @@ const CommandsList = forwardRef<CommandsListHandle, CommandsListProps>(({ items,
       {items.length ? (
         items.map((item, index) => (
           <button
-            key={`${index}:${item.title}`}
+            key={`${item.title}:${items.slice(0, index).filter((previous) => previous.title === item.title).length}`}
             ref={selectedIndex === index ? selectedItemRef : null}
             type="button"
             onClick={() => selectItem(index)}

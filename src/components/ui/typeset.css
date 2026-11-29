@@ -20,7 +20,7 @@
   }
 
   .cn-editor .tiptap img.ProseMirror-selectednode {
-    box-shadow: 0 0 0 1px var(--color-ring, currentColor);
+    box-shadow: 0 0 0 1px var(--color-primary, currentColor);
   }
 
   .cn-editor .tiptap .selectedCell {
@@ -467,7 +467,8 @@
     }
   }
 
-  .typeset > :where(:first-child):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)), .typeset > :where(:first-child) > :where(:first-child):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)), .typeset :where(li > :first-child, blockquote > :first-child, td > :first-child, th > :first-child, dd > :first-child, figure > :first-child, figure > picture > img):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)) {
+  /* Gap-cursor widgets can precede the first content element. */
+  .typeset > :where(:nth-child(1 of :not(.ProseMirror-widget))):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)), .typeset > :where(:nth-child(1 of :not(.ProseMirror-widget))) > :where(:nth-child(1 of :not(.ProseMirror-widget))):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)), .typeset :where(li > :nth-child(1 of :not(.ProseMirror-widget)), blockquote > :nth-child(1 of :not(.ProseMirror-widget)), td > :nth-child(1 of :not(.ProseMirror-widget)), th > :nth-child(1 of :not(.ProseMirror-widget)), dd > :nth-child(1 of :not(.ProseMirror-widget)), figure > :nth-child(1 of :not(.ProseMirror-widget)), figure > picture > img):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)) {
     margin-block-start: 0;
   }
 }

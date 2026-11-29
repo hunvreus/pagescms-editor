@@ -1,12 +1,17 @@
+import { prepareTemplateHtml, templateExtensions, templateSyntax } from './preserve'
+import type { PreserveRule } from './preserve'
 import { createMarkdownHtmlExtensions, createMarkdownParser, selectClickedText, pasteKeptHtml, sanitizeEditorHtml } from "./html-policy";
 import type { MarkdownHtmlPolicy } from "./html-policy";
-import { type HTMLAttributes, useEffect, useRef, useState } from "react";
+import { type HTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 import { type Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { GithubAlertMarker, MarkdownBlockquote } from './blockquote'
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
+import { initializeEditorDocument, serializeEditorHtml } from "./document";
+import type { ImageBinder } from "./image";
 import { ImageLink, LinkedImageParagraph, UploadableImage, imageLinkHref } from "./image";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
@@ -46,6 +51,7 @@ import type {
   SlashImageFallback,
 } from "./slash-command/suggestion";
 
+export type { PreserveRule } from './preserve'
 export type { MarkdownHtmlPolicy } from "./html-policy";
 
 export type EditorFormat = "html" | "markdown";
@@ -56,6 +62,7 @@ export type ImageUploadContext = {
 };
 export type ImageUploadResult = {
   src: string;
+  previewSrc?: string | null;
   alt?: string;
   title?: string;
 };
@@ -63,6 +70,15 @@ export type ImageUploadHandler = (
   file: File,
   context: ImageUploadContext,
 ) => ImageUploadResult | null | Promise<ImageUploadResult | null>;
+
+/** A single paste, drop or local picker selection. Unsettled files are discarded when the handler returns. */
+export type ImageBatchUploadHandler = (
+  files: File[],
+  context: ImageUploadContext & {
+    /** Supply null for a skipped file and an Error for a failed upload. */
+    settle: (index: number, result: ImageUploadResult | Error | null) => void;
+  },
+) => Promise<void>;
 
 const DEFAULT_MAX_IMAGE_BYTES = 1_000_000;
 const UPLOADED_IMAGE_PRELOAD_TIMEOUT_MS = 8_000;
@@ -77,12 +93,17 @@ export type EditorProps = {
   format?: EditorFormat;
   enableImages?: boolean;
   enableImagePasteDrop?: boolean;
+  onUploadImages?: ImageBatchUploadHandler;
   onUploadImage?: ImageUploadHandler;
   imageFallback?: ImageFallbackMode;
   maxImageBytes?: number;
   onRequestImage?: ImagePickerHandler;
   onPendingUploadsChange?: (count: number) => void;
   snippets?: readonly EditorSnippet[];
+  bindImage?: ImageBinder;
+  ariaLabel?: string;
+  editorId?: string;
+  preserve?: readonly PreserveRule[]
   markdownHtml?: MarkdownHtmlPolicy;
   className?: string;
   editorClassName?: string;
@@ -259,19 +280,29 @@ const blockOptions: Array<{ value: BlockType; label: string }> = [
   { value: "codeBlock", label: "Code block" },
 ];
 
-export function Editor({
+export function Editor(props: EditorProps) {
+  // A new syntax configuration needs a new parser and ProseMirror schema.
+  return <ConfiguredEditor key={JSON.stringify(props.preserve)} {...props} />
+}
+
+function ConfiguredEditor({
   value = "",
   onChange = () => undefined,
   disabled = false,
   format = "html",
   enableImages = true,
   enableImagePasteDrop = false,
+  onUploadImages,
   onUploadImage,
   imageFallback = "prompt-url",
   maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
   onRequestImage,
   onPendingUploadsChange,
+  bindImage,
+  ariaLabel = "Rich text editor",
+  editorId,
   markdownHtml,
+  preserve,
   snippets = [],
   className,
   editorClassName,
@@ -286,8 +317,10 @@ export function Editor({
   const [imageAltText, setImageAltText] = useState("");
   const bubbleMenuRef = useRef<HTMLDivElement>(null);
   const linkInputRef = useRef<HTMLInputElement>(null);
+  const syntax = useMemo(() => templateSyntax(preserve), [preserve])
+  const normalizedMarkdown = (text: string) => syntax.transformAround(text, normalizeMarkdown)
   const lastEmittedValueRef = useRef<string>(
-    format === "markdown" ? normalizeMarkdown(value) : value,
+    format === "markdown" ? normalizedMarkdown(value) : value,
   );
   const lastObservedFormatRef = useRef<EditorFormat>(format);
   const lastObservedValueRef = useRef<string>(lastEmittedValueRef.current);
@@ -298,13 +331,31 @@ export function Editor({
   const objectUrlByUploadIdRef = useRef(new Map<string, string>());
   const expectedBlobByUploadIdRef = useRef(new Map<string, string>());
   const tiptapSurfaceClass = cn(
-    "typeset typeset-editor border-input placeholder:text-muted-foreground selection:bg-accent selection:text-foreground dark:bg-input/30 min-h-16 w-full rounded-md border bg-transparent px-3 py-2 shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] [&_p.is-empty::before]:text-muted-foreground [&_p.is-empty::before]:content-[attr(data-placeholder)] [&_p.is-empty::before]:pointer-events-none [&_p.is-empty::before]:float-left [&_p.is-empty::before]:h-0 [&_td_p.is-empty::before]:content-none [&_th_p.is-empty::before]:content-none [&_img[data-uploading=true]]:opacity-70 [&_img[data-uploading=true]]:animate-pulse [&_img[data-upload-error]]:ring-2 [&_img[data-upload-error]]:ring-destructive [&_img[data-upload-error]]:ring-offset-2 [&_img[data-upload-error]]:ring-offset-background",
+    "typeset typeset-editor border-input placeholder:text-muted-foreground selection:bg-accent selection:text-foreground dark:bg-input/30 aria-disabled:cursor-not-allowed aria-disabled:bg-input/50 aria-disabled:opacity-50 dark:aria-disabled:bg-input/80 min-h-16 w-full rounded-md border bg-transparent px-3 py-2 shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] [&_p.is-empty::before]:text-muted-foreground [&_p.is-empty::before]:content-[attr(data-placeholder)] [&_p.is-empty::before]:pointer-events-none [&_p.is-empty::before]:float-left [&_p.is-empty::before]:h-0 [&_td_p.is-empty::before]:content-none [&_th_p.is-empty::before]:content-none [&_img[data-uploading=true]]:opacity-70 [&_img[data-uploading=true]]:animate-pulse [&_img[data-upload-error]]:ring-2 [&_img[data-upload-error]]:ring-destructive [&_img[data-upload-error]]:ring-offset-2 [&_img[data-upload-error]]:ring-offset-background",
     editorClassName,
   );
 
+  const surfaceAttributes = useMemo(() => ({
+    role: "textbox",
+    "aria-label": ariaLabel,
+    "aria-multiline": "true",
+    "aria-disabled": String(disabled),
+    dir: "auto",
+    class: tiptapSurfaceClass,
+    ...(editorId ? { id: editorId } : {}),
+  }), [ariaLabel, disabled, editorId, tiptapSurfaceClass]);
+  const insertImagesRef = useRef<typeof insertImagesFromFiles | null>(null);
+  const bindImageRef = useRef(bindImage);
+  bindImageRef.current = bindImage;
+  const htmlExtensions = useMemo(() => createMarkdownHtmlExtensions(markdownHtml), [markdownHtml]);
+  const markdownParser = useMemo(() => createMarkdownParser(), []);
+  const [initialContent] = useState(() =>
+    format === "html" ? prepareTemplateHtml(value || "<p></p>", syntax, raw => sanitizeEditorHtml(raw, markdownHtml)) : value,
+  );
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
+        blockquote: false,
         paragraph: false,
         link: false,
         underline: false,
@@ -318,13 +369,16 @@ export function Editor({
           target: null,
         },
       }),
-      UploadableImage,
+      UploadableImage.configure(bindImage ? { bindImage: (image, source) => bindImageRef.current?.(image, source) } : {}),
+      MarkdownBlockquote,
+      GithubAlertMarker,
       LinkedImageParagraph,
       Table,
       TableRow,
       TableHeader,
       TableCell,
-      ...createMarkdownHtmlExtensions(markdownHtml),
+      ...htmlExtensions,
+      ...templateExtensions(syntax),
       Placeholder.configure({
         placeholder: ({
           node,
@@ -340,20 +394,20 @@ export function Editor({
             : "",
         showOnlyCurrent: true,
       }),
-      Markdown.configure({ marked: createMarkdownParser() }),
+      Markdown.configure({ marked: markdownParser }),
       SlashCommands.configure({
         getSnippets: () => snippetOptionsRef.current.snippets,
         onInsertSnippet: ({ editor: currentEditor, range }, snippet) => {
           const options = snippetOptionsRef.current;
           const contentType = snippet.format ?? options.format;
           const content = contentType === "html"
-            ? sanitizeEditorHtml(snippet.source, options.markdownHtml)
+            ? prepareTemplateHtml(snippet.source, syntax, raw => sanitizeEditorHtml(raw, options.markdownHtml))
             : snippet.source;
           currentEditor.chain().focus().insertContentAt(range, content, { contentType }).run();
         },
         onRequestImage: enableImages ? (onRequestImage ?? null) : null,
         onInsertLocalImageFile: ({ file, alt, title }) => {
-          void insertLocalImageFile(file, "slash", {
+          void insertImagesRef.current?.([file], "slash", {
             ...(alt ? { alt } : {}),
             ...(title ? { title } : {}),
           });
@@ -362,14 +416,12 @@ export function Editor({
         imageSlashFallback: imageFallback === "prompt-url" ? "prompt-url" : "none",
       }),
     ],
-    content: format === "html" ? sanitizeEditorHtml(value || "<p></p>", markdownHtml) : value,
+    content: initialContent,
     contentType: format,
     editorProps: {
       handleClick: (view, _pos, event) => selectClickedText(view, event),
-      transformPastedHTML: html => sanitizeEditorHtml(html, markdownHtml),
-      attributes: {
-        class: tiptapSurfaceClass,
-      },
+      transformPastedHTML: html => prepareTemplateHtml(html, syntax, raw => sanitizeEditorHtml(raw, markdownHtml)),
+      attributes: surfaceAttributes,
       handlePaste: (_view, event, slice) => {
         if (!event.clipboardData?.files.length && pasteKeptHtml(_view, slice)) return true;
         if (!enableImages || !enableImagePasteDrop) return false;
@@ -377,7 +429,7 @@ export function Editor({
           file.type.startsWith("image/"),
         );
         if (!files.length) return false;
-        void insertImagesFromFiles(files, "paste");
+        void insertImagesRef.current?.(files, "paste");
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
@@ -392,24 +444,19 @@ export function Editor({
           view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, coords.pos)));
         }
 
-        void insertImagesFromFiles(files, "drop");
+        void insertImagesRef.current?.(files, "drop");
         return true;
       },
     },
     editable: !disabled,
     immediatelyRender: false,
-    onUpdate: ({ editor: nextEditor, transaction }) => {
-      // Tiptap may append an empty paragraph on a focus/options transaction.
-      // That housekeeping must not rewrite an untouched external source value.
-      const doc = nextEditor.state.doc;
-      const last = doc.lastChild;
-      if (!transaction.docChanged && last?.type.name === "paragraph" && last.content.size === 0 &&
-        doc.content.cut(0, doc.content.size - last.nodeSize).eq(transaction.before.content)) return;
+    onMount: ({ editor: mountedEditor }) => initializeEditorDocument(mountedEditor),
+    onUpdate: ({ editor: nextEditor }) => {
       const nextValue =
         format === "markdown"
-          ? normalizeMarkdown(nextEditor.getMarkdown())
-          : nextEditor
-              .getHTML()
+          ? normalizedMarkdown(nextEditor.getMarkdown())
+          : serializeEditorHtml(nextEditor, syntax)
+              .replace(/<img\b[^>]*\bsrc="blob:[^"]*"[^>]*>/g, "")
               .replace(/\sdata-upload-id="[^"]*"/g, "")
               .replace(/\sdata-uploading="[^"]*"/g, "")
               .replace(/\sdata-upload-error="[^"]*"/g, "");
@@ -458,7 +505,7 @@ export function Editor({
 
   useEffect(() => {
     if (!editor) return;
-    const externalValue = format === "markdown" ? normalizeMarkdown(value) : value;
+    const externalValue = format === "markdown" ? normalizedMarkdown(value) : value;
     const formatChanged = lastObservedFormatRef.current !== format;
     const valueChanged = lastObservedValueRef.current !== externalValue;
     if (!formatChanged && !valueChanged) return;
@@ -473,11 +520,11 @@ export function Editor({
     if (!formatChanged && externalValue === lastEmittedValueRef.current) return;
     pendingValuesRef.current = [];
 
-    const current = format === "markdown" ? normalizeMarkdown(editor.getMarkdown()) : editor.getHTML();
+    const current = format === "markdown" ? normalizedMarkdown(editor.getMarkdown()) : serializeEditorHtml(editor, syntax);
     const hasChanged = externalValue !== current;
 
     if (hasChanged) {
-      editor.commands.setContent(format === "html" ? sanitizeEditorHtml(value || "<p></p>", markdownHtml) : value, {
+      editor.commands.setContent(format === "html" ? prepareTemplateHtml(value || "<p></p>", syntax, raw => sanitizeEditorHtml(raw, markdownHtml)) : value, {
         emitUpdate: false,
         contentType: format,
       });
@@ -494,12 +541,11 @@ export function Editor({
     if (!editor) return;
     editor.setOptions({
       editorProps: {
-        attributes: {
-          class: tiptapSurfaceClass,
-        },
+        ...editor.options.editorProps,
+        attributes: surfaceAttributes,
       },
     });
-  }, [editor, tiptapSurfaceClass]);
+  }, [editor, surfaceAttributes]);
 
   useEffect(() => {
     if ((!showLinkInput && !showTableActions && !showAltInput) || !editor) return;
@@ -671,99 +717,113 @@ export function Editor({
     updatePendingUploads(-1);
   };
 
-  const insertLocalImageFile = async (
-    file: File,
-    source: "paste" | "drop" | "slash",
+  const insertImagesFromFiles = async (
+    files: File[],
+    source: ImageUploadContext["source"],
     initialAttrs?: { alt?: string; title?: string },
   ): Promise<void> => {
-    if (!file.type.startsWith("image/")) return;
-    const uploadId = createUploadId();
-    const blobUrl = URL.createObjectURL(file);
-    const fallbackAlt = initialAttrs?.alt ?? file.name;
-
-    objectUrlByUploadIdRef.current.set(uploadId, blobUrl);
-    expectedBlobByUploadIdRef.current.set(uploadId, blobUrl);
-    updatePendingUploads(1);
-
-    editor
+    const isEditorActive = () => !editor.isDestroyed;
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    if (!images.length || !isEditorActive()) return;
+    const placeholders = images.map((file) => {
+      const uploadId = createUploadId();
+      const src = URL.createObjectURL(file);
+      objectUrlByUploadIdRef.current.set(uploadId, src);
+      expectedBlobByUploadIdRef.current.set(uploadId, src);
+      return {
+        src,
+        uploadId,
+        alt: initialAttrs?.alt ?? file.name,
+        title: initialAttrs?.title,
+        uploading: true,
+        uploadError: null,
+      };
+    });
+    updatePendingUploads(images.length);
+    const inserted = editor
       .chain()
       .focus()
-      .insertContent({
-        type: "image",
-        attrs: {
-          src: blobUrl,
-          alt: fallbackAlt,
-          title: initialAttrs?.title,
-          uploadId,
-          uploading: true,
-          uploadError: null,
-        },
-      })
+      .insertContent(placeholders.map((attrs) => ({ type: "image", attrs })))
       .run();
+    if (!inserted) {
+      for (const { uploadId } of placeholders) cleanupUpload(uploadId);
+      return;
+    }
 
-    try {
-      let resolved: ImageUploadResult | null = null;
-      if (onUploadImage) {
-        resolved = await onUploadImage(file, { editor, source });
-      } else if (imageFallback === "data-url") {
-        if (file.size <= maxImageBytes) {
-          resolved = { src: await fileToDataUrl(file), alt: fallbackAlt };
-        }
+    const pending = new Set(placeholders.keys());
+    const settle = async (index: number, result: ImageUploadResult | Error | null) => {
+      if (!pending.delete(index) || !isEditorActive()) return;
+      const { uploadId, src } = placeholders[index]!;
+      if (result === null) {
+        const match = findImageNodeByUploadId(uploadId);
+        if (match && match.attrs.src === src)
+          editor.view.dispatch(
+            editor.state.tr.delete(match.pos, match.pos + 1).setMeta("addToHistory", false),
+          );
+        cleanupUpload(uploadId);
+        return;
       }
-
-      if (!resolved?.src) {
+      if (result instanceof Error || !result.src) {
         finalizeImageUpload(uploadId, (attrs) => ({
           ...attrs,
           uploading: false,
-          uploadError: "Upload failed",
+          uploadError: result instanceof Error ? result.message : "Upload failed",
         }));
         cleanupUpload(uploadId, { revokeBlob: false });
         return;
       }
-
-      const preloaded = await preloadImageSource(resolved.src);
-      if (!preloaded) {
-        finalizeImageUpload(uploadId, (attrs) => ({
-          ...attrs,
-          uploading: false,
-          uploadError: "Image uploaded, but preview failed to load",
-        }));
-        cleanupUpload(uploadId, { revokeBlob: false });
-        return;
-      }
-
-      finalizeImageUpload(uploadId, (attrs): UploadableImageAttrs | null => {
-        const expectedBlob = expectedBlobByUploadIdRef.current.get(uploadId);
-        const currentSrc = typeof attrs.src === "string" ? attrs.src : "";
-        if (!expectedBlob || currentSrc !== expectedBlob) return null;
-
+      const preloaded =
+        result.previewSrc === null ? null : await preloadImageSource(result.previewSrc ?? result.src);
+      if (!isEditorActive() || !expectedBlobByUploadIdRef.current.has(uploadId)) return;
+      finalizeImageUpload(uploadId, (attrs) => {
+        if (attrs.src !== src) return null;
         return {
           ...attrs,
-          src: resolved.src,
-          alt: resolved.alt ?? (typeof attrs.alt === "string" ? attrs.alt : undefined),
-          title: resolved.title ?? (typeof attrs.title === "string" ? attrs.title : undefined),
+          src: result.src,
+          alt: result.alt ?? attrs.alt,
+          title: result.title ?? attrs.title,
           uploading: false,
-          uploadError: null,
+          uploadError: preloaded === false ? "Image uploaded, but preview failed to load" : null,
           uploadId: null,
         };
       });
+      cleanupUpload(uploadId);
+    };
+    if (onUploadImages) {
+      const completions: Promise<void>[] = [];
+      try {
+        await onUploadImages(images, {
+          editor,
+          source,
+          settle: (index, result) => {
+            completions.push(settle(index, result));
+          },
+        });
+      } catch (error) {
+        const failure = error instanceof Error ? error : new Error("Upload failed");
+        for (const index of pending) completions.push(settle(index, failure));
+      } finally {
+        for (const index of pending) completions.push(settle(index, null));
+        await Promise.all(completions);
+      }
+      return;
+    }
 
-      cleanupUpload(uploadId, { revokeBlob: true });
-    } catch (error) {
-      finalizeImageUpload(uploadId, (attrs) => ({
-        ...attrs,
-        uploading: false,
-        uploadError: error instanceof Error ? error.message : "Upload failed",
-      }));
-      cleanupUpload(uploadId, { revokeBlob: false });
+    for (const [index, file] of images.entries()) {
+      if (!isEditorActive()) return;
+      try {
+        let result: ImageUploadResult | null = null;
+        if (onUploadImage) result = await onUploadImage(file, { editor, source });
+        else if (imageFallback === "data-url" && file.size <= maxImageBytes)
+          result = { src: await fileToDataUrl(file), alt: placeholders[index]!.alt };
+        await settle(index, result ?? new Error("Upload failed"));
+      } catch (error) {
+        await settle(index, error instanceof Error ? error : new Error("Upload failed"));
+      }
     }
   };
 
-  const insertImagesFromFiles = async (files: File[], source: "paste" | "drop"): Promise<void> => {
-    for (const file of files) {
-      await insertLocalImageFile(file, source);
-    }
-  };
+  insertImagesRef.current = insertImagesFromFiles;
 
   const setBlockType = (next: BlockType): void => {
     const chain = editor.chain().focus();

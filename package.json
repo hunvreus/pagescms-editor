@@ -21,6 +21,7 @@
     "@fontsource/geist-mono": "^5.2.7",
     "@fontsource/geist-sans": "^5.2.5",
     "@tiptap/core": "3.31.3",
+    "@tiptap/extension-blockquote": "3.31.3",
     "@tiptap/extension-image": "3.31.3",
     "@tiptap/extension-link": "3.31.3",
     "@tiptap/extension-paragraph": "3.31.3",

@@ -23,6 +23,7 @@
         "@tiptap/pm@3.31.3",
         "@tiptap/react@3.31.3",
         "@tiptap/starter-kit@3.31.3",
+        "@tiptap/extension-blockquote@3.31.3",
         "@tiptap/suggestion@3.31.3",
         "tippy.js",
         "dompurify",
@@ -59,6 +60,21 @@
           "path": "registry/default/editor/html-policy.ts",
           "type": "registry:component",
           "target": "components/ui/editor/html-policy.ts"
+        },
+        {
+          "path": "registry/default/editor/blockquote.ts",
+          "type": "registry:component",
+          "target": "components/ui/editor/blockquote.ts"
+        },
+        {
+          "path": "registry/default/editor/document.ts",
+          "type": "registry:component",
+          "target": "components/ui/editor/document.ts"
+        },
+        {
+          "path": "registry/default/editor/preserve.ts",
+          "type": "registry:component",
+          "target": "components/ui/editor/preserve.ts"
         },
         {
           "path": "registry/default/editor/image.ts",

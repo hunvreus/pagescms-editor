@@ -345,10 +345,12 @@ function sourceMarkdown(source: string, block: boolean) {
 }
 
 function serializeNode(editor: Editor, node: JSONContent) {
+  const inert = document.implementation.createHTMLDocument()
   const dom = DOMSerializer.fromSchema(editor.schema).serializeNode(
     editor.schema.nodeFromJSON(node),
+    { document: inert },
   )
-  const template = document.createElement('template')
+  const template = inert.createElement('template')
   template.content.append(dom)
   return template.innerHTML
 }

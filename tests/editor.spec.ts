@@ -72,3 +72,65 @@ test("does not emit content changes when mounting or remounting the editor", asy
   await page.getByRole("tab", { name: "Source" }).click();
   await expect(page.getByRole("textbox")).toHaveValue(/An actual edit/);
 });
+
+test("preserves literal numbered paragraphs, lists, and code through two visual edits", async ({ page }) => {
+  const markdown = ["1\\) First point", "12\\. Another point", "1. Real list", "```\n1) code\n```", "Tail"].join("\n\n");
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Source" }).click();
+  await page.getByRole("textbox").fill(markdown);
+  for (let pass = 1; pass <= 2; pass++) {
+    await page.getByRole("tab", { name: "Editor" }).click();
+    const surface = page.locator(".ProseMirror");
+    await expect(surface.locator(":scope > p").first()).toHaveText("1) First point");
+    await expect(surface.locator(":scope > p").nth(1)).toHaveText("12. Another point");
+    await expect(surface.locator("ol > li")).toHaveText("Real list");
+    await expect(surface.locator("pre code")).toHaveText("1) code");
+    await surface.locator("p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    await page.getByRole("tab", { name: "Source" }).click();
+    await expect(page.getByRole("textbox")).toHaveValue(markdown + "!".repeat(pass));
+  }
+});
+
+test("preserves Hugo tags and custom template delimiters through two visual edits", async ({ page }) => {
+  const source = [
+    '{{< embed\nurl="https://example.org/photos/"\ntitle="Photo >}} gallery"\n>}}',
+    "Before {{% note %}}text{{% /note %}} and [[% *literal* %]] after.",
+    "Tail",
+  ].join("\n\n");
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Source" }).click();
+  await page.getByRole("textbox").fill(source);
+  for (let edit = 1; edit <= 2; edit++) {
+    await page.getByRole("tab", { name: "Editor" }).click();
+    await expect(page.locator(".ProseMirror [data-editor-template]")).toHaveCount(4);
+    await page.locator(".ProseMirror p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    await page.getByRole("tab", { name: "Source" }).click();
+    await expect(page.getByRole("textbox")).toHaveValue(source + "!".repeat(edit));
+  }
+});
+
+test("preserves GitHub alerts and literal markers while editing their quoted bodies", async ({ page }) => {
+  const kinds = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"];
+  const alerts = kinds.map(kind => `> [!${kind}]\n> **First** paragraph.\n>\n> Second paragraph.`);
+  const literals = ["> \\[!NOTE\\]\n> Literal quote.", "> Ordinary quote\n> \\[!TIP\\]", "```\n> [!CAUTION]\n```"];
+  const initial = [...alerts, ...literals, "Tail"].join("\n\n");
+  const source = page.getByRole("tab", { name: "Source" });
+  await page.goto("/");
+  await source.click();
+  const input = page.getByRole("textbox");
+  await input.fill(initial);
+  for (let pass = 1; pass <= 2; pass++) {
+    await page.getByRole("tab", { name: "Editor" }).click();
+    const surface = page.locator(".ProseMirror");
+    await expect(surface.locator("blockquote strong")).toHaveCount(5);
+    await surface.getByText("Second paragraph." + "!".repeat(pass - 1), {exact:true}).first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    await source.click();
+    await expect(input).toHaveValue(initial.replace("Second paragraph.", "Second paragraph." + "!".repeat(pass)));
+  }
+});

@@ -86,6 +86,20 @@ Notes:
 
 ## HTML policy
 
+Markdown editing recognizes GitHub alerts automatically. A quote whose first line contains only `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` keeps its marker when the body is edited. Escaping the brackets in the source keeps the marker literal.
+
+Use the `preserve` prop for template tags in Markdown or HTML:
+
+```tsx
+<Editor
+  value={value}
+  onChange={setValue}
+  preserve={["hugo-shortcodes", { start: "[[%", end: "%]]" }]}
+/>
+```
+
+The Hugo preset keeps each `{{< … >}}` or `{{% … %}}` tag intact, including quoted arguments and line breaks. Surrounding prose stays editable. For simple Liquid expressions and tags, supply both `{ start: "{{", end: "}}" }` and `{ start: "{%", end: "%}" }`. Custom delimiters match literally through the first closing string. Use source editing for templates containing HTML markup.
+
 `markdownHtml` uses CSS selectors to control HTML in Markdown and HTML modes:
 
 ```tsx
@@ -163,11 +177,12 @@ The policy is supplied when mounting the editor. Remount when changing its rules
   - Return `{ kind: "file", file }` from `onRequestImage` to run optimistic upload flow.
 - Paste/drop:
   - Enable with `enableImagePasteDrop`.
-  - Provide `onUploadImage` to upload files and return final `{ src }`.
+  - Provide `onUploadImage` to upload individual files and return the final `{ src }`.
+  - For batch uploads, provide `onUploadImages(files, { settle })`. Each paste or drop calls it once. Call `settle(index, { src })` after saving, `settle(index, null)` to skip, or `settle(index, error)` to show a file failure. Returning removes the remaining placeholders.
   - Optional fallback with `imageFallback="data-url"` for base64 insertion.
 - Swap behavior:
-  - The editor preloads the final uploaded URL before replacing the temporary `blob:` preview.
-  - If preload fails or times out, the editor keeps the temporary preview and marks the image with an upload error state.
+  - The editor preloads the returned `src` by default. Return a separate `previewSrc` to preload a display URL, or `previewSrc: null` to skip preloading.
+  - Once the upload succeeds, the editor saves its permanent `src` even if the preview fails.
 - Pending uploads:
   - Use `onPendingUploadsChange` to disable autosave/publish while uploads are in progress.
 
@@ -223,12 +238,17 @@ export function EditorWithSourceToggle() {
 | `enableImages` | `boolean` | `true` | Enables image-related behaviors (slash command and image actions). |
 | `enableImagePasteDrop` | `boolean` | `false` | Enables image file paste and drag/drop insertion. |
 | `onRequestImage` | `(ctx) => { kind: "url", src, alt?, title? } \| { kind: "file", file, alt?, title? } \| null \| Promise<...>` | - | Called by Image slash command. Return a URL result for already-uploaded images or a file result for local upload flow. |
-| `onUploadImage` | `(file, ctx) => { src, alt?, title? } \| null \| Promise<...>` | - | Upload hook for local files (paste/drop/slash file). |
+| `onUploadImages` | `(files, ctx) => Promise<void>` | - | Handles one group of local images. Takes precedence over `onUploadImage`. |
+| `onUploadImage` | `(file, ctx) => { src, previewSrc?, alt?, title? } \| null \| Promise<...>` | - | Upload hook for local files (paste/drop/slash file). |
 | `imageFallback` | `"data-url" \| "prompt-url" \| "none"` | `"prompt-url"` | Fallback when no callback inserts an image. |
 | `maxImageBytes` | `number` | `1000000` | Max file size used by `"data-url"` fallback. |
 | `onPendingUploadsChange` | `(count: number) => void` | - | Receives pending optimistic upload count. |
+| `preserve` | `readonly PreserveRule[]` | - | Keeps Hugo shortcode tags or custom delimiter pairs through visual edits. |
 | `markdownHtml` | `{ keep?: string[]; strip?: string[]; drop?: string[]; attributes?: string[] }` | - | Controls HTML retention, filtering, and attributes using CSS selectors. |
 | `className` | `string` | - | Extra classes for the root wrapper (`cn-editor`). |
+| `ariaLabel` | `string` | `"Rich text editor"` | Accessible name of the editable surface. |
+| `editorId` | `string` | - | ID of the editable surface. |
+| `bindImage` | `(image, src) => (() => void) \| undefined` | - | Attach a display URL and return cleanup, or return undefined to display the saved source. |
 | `editorClassName` | `string` | - | Extra classes for the WYSIWYG surface. |
 | `...props` | `HTMLAttributes<HTMLDivElement>` | - | Forwarded to the root container. |
 
@@ -244,8 +264,7 @@ This deploys the prerendered static HTML + hydrated React demo.
 
 ### Keeping registry consumers aligned
 
-Edit `registry/default/editor/html-policy.ts`, then distribute and verify the exact
-module used by the demo and Pages CMS:
+Edit the modules in `registry/default/editor/`, then update the demo and registry copies:
 
 ```sh
 npm run sync:html-policy -- ../pagescms
@@ -253,8 +272,7 @@ npm run check:html-policy -- ../pagescms
 npm run registry:build
 ```
 
-The CMS adapter and media behavior stay outside this module. The sync command does
-not overwrite the CMS editor entry or its local integration changes.
+Passing a CMS checkout also synchronizes its shared image and document modules. Port changes to the localized editor, HTML policy and slash commands manually.
 
 ## Browser tests
 

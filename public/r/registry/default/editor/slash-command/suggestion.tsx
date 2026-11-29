@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/core";
 import tippy from "tippy.js";
 import type { Instance as TippyInstance } from "tippy.js";
 import CommandsList from "./commands-list";
-import type { CommandsListHandle, SlashItem } from "./commands-list";
+import type { CommandsListHandle, CommandsListProps, SlashItem } from "./commands-list";
 import { Code, FileText, Heading1, Heading2, Heading3, Image, List, ListOrdered, Pilcrow, Quote, Table } from "lucide-react";
 import type { SuggestionOptions as TiptapSuggestionOptions } from "@tiptap/suggestion";
 
@@ -184,7 +184,7 @@ const createSuggestion = (options: SuggestionOptions = {}): SlashSuggestion => (
   },
 
   render: (): SuggestionRenderLifecycle => {
-    let component: ReactRenderer<CommandsListHandle> | null = null;
+    let component: ReactRenderer<CommandsListHandle, CommandsListProps> | null = null;
     let popup: TippyInstance | null = null;
 
     return {
@@ -210,7 +210,9 @@ const createSuggestion = (options: SuggestionOptions = {}): SlashSuggestion => (
 
       onUpdate: (props) => {
         if (!component) return;
-        component.updateProps(props);
+        component.updateProps(
+          props.loading ? { ...props, items: component.props.items } : props,
+        );
         if (!props.clientRect || !popup) return;
         const referenceRect = () => props.clientRect?.() ?? new DOMRect(0, 0, 0, 0);
         popup.setProps({ getReferenceClientRect: referenceRect });

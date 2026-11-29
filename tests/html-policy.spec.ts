@@ -385,9 +385,13 @@ test('focus and editability changes do not rewrite untouched Markdown ending in 
   await editor.locator('strong').click();
   await page.getByRole('button',{name:'Toggle disabled'}).click();
   await expect(editor).toHaveAttribute('contenteditable','false');
+  await expect(editor).toBeDisabled();
+  await expect(editor).toHaveCSS('opacity', '0.5');
   await expect(input).toHaveValue(original);
   await page.getByRole('button',{name:'Toggle disabled'}).click();
   await expect(editor).toHaveAttribute('contenteditable','true');
+  await expect(editor).toBeEnabled();
+  await expect(editor).toHaveCSS('opacity', '1');
   await expect(input).toHaveValue(original);
   await editor.locator('strong').click();
   await page.keyboard.type(' changed');
