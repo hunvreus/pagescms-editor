@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 
 for (const format of ['html','markdown'] as const) {
+  test(`${format} removes image alt text`, async ({page}) => {
+    await page.goto('/tests/html-policy.html');
+    await page.getByLabel('Format').selectOption(format);
+    const content = page.getByLabel('Content');
+    await content.fill(format === 'html' ? '<img src="/photo.png" alt="Photo">' : '![Photo](/photo.png)');
+    await page.locator('.ProseMirror img').click();
+    await page.getByRole('button', {name: 'Image alt text', exact: true}).click();
+    await page.getByRole('button', {name: 'Remove alt text', exact: true}).click();
+    await expect(content).not.toHaveValue(/Photo/);
+    await expect(page.locator('.ProseMirror img')).not.toHaveAttribute('alt', 'Photo');
+  });
   test(`${format} image links add, edit, retain alt text, reopen and remove without navigation`, async ({page}) => {
     await page.goto('/tests/html-policy.html');
     await page.getByLabel('Format').selectOption(format);

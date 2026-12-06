@@ -12,7 +12,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import { initializeEditorDocument, serializeEditorHtml } from "./document";
 import type { ImageBinder } from "./image";
-import { ImageLink, LinkedImageParagraph, imageWithTemplates, imageLinkHref } from "./image";
+import { ImageLink, LinkedImageParagraph, imageWithTemplates, imageLinkHref, clearEditorImageAlt } from "./image";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableHeader from "@tiptap/extension-table-header";
@@ -22,14 +22,12 @@ import { type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   Bold,
-  Columns3,
   Check,
   ChevronDownIcon,
   Code,
   Minus,
   Plus,
   RemoveFormatting,
-  Rows3,
   Table as TableIcon,
   Italic,
   Link as LinkIcon,
@@ -980,7 +978,7 @@ function ConfiguredEditor({
 
   const clearImageAlt = () => {
     if (!enableImages || !isOnImage) return;
-    editor.chain().focus().updateAttributes("image", {}).run();
+    clearEditorImageAlt(editor);
     setImageAltText("");
     setShowAltInput(false);
   };
