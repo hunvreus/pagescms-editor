@@ -28,11 +28,11 @@ jobs:
       - name: Browser regressions
         run: npm test
 
-      - name: Build
-        run: npm run build
-
-      - name: Build Registry
-        run: npm run registry:build
+      - name: Build website and verify the published registry
+        run: |
+          npm run registry:build
+          npm run build
+          cmp public/r/editor.json dist/r/editor.json
 
       - name: Strict Consumer Fixture
         run: npm run fixture:strict
