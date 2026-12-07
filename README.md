@@ -20,14 +20,24 @@ npm run dev
 Build:
 
 ```bash
-npm run build
 npm run registry:build
+npm run build
 ```
 
 `npm run build` now:
 - builds client assets
 - builds SSR entry
 - prerenders `/` into `dist/index.html`
+
+## Website deployment
+
+Cloudflare Workers Builds publishes `main` to https://editor.pagescms.org/.
+Build with `npm run registry:build && npm run build` so Vite copies the current
+registry into `dist/r/`. Deploy with `npx wrangler deploy`. The server bundle
+is only used for prerendering and is excluded from the upload.
+
+Check `/` and `/r/editor.json` after deployment. To roll back, restore the
+previous editor Worker version in Cloudflare and revert the offending commit.
 
 ## Styling Model
 
@@ -54,7 +64,7 @@ Generated files:
 
 ## Install In Another Project
 
-Install this component directly from GitHub:
+Install this component from the editor registry:
 
 ```bash
 npx shadcn@latest add https://editor.pagescms.org/r/editor.json
