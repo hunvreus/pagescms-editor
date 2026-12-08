@@ -29,6 +29,12 @@ npm run build
 - builds SSR entry
 - prerenders `/` into `dist/index.html`
 
+## Verify changes
+
+Install the test browsers once with `npx playwright install chromium firefox webkit`.
+Run `npm run validate` for the same browser, registry, build and consumer checks as CI.
+For a focused browser run use `npm test -- <test-file>`.
+
 ## Website deployment
 
 Cloudflare Workers Builds publishes `main` to https://editor.pagescms.org/.
