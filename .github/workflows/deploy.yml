@@ -1,0 +1,59 @@
+name: Deploy to production
+run-name: Promote ${{ inputs.sha }} to production
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA verified on staging
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency: production
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful staging deployment from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/compare/$SHA...main" --jq .merge_base_commit.sha)" = "$SHA"
+          runs=$(gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&head_sha=$SHA" --jq '.workflow_runs[].id')
+          for run in $runs; do
+            jobs=$(gh api "$repo/actions/runs/$run/jobs" --jq '.jobs[] | select(.conclusion == "success") | .name')
+            if grep -Fxq 'Publish and verify staging' <<< "$jobs"; then
+              echo "Verified staging run $run for $SHA"
+              exit 0
+            fi
+          done
+          echo "::error::No successful staging deployment for $SHA on main"
+          exit 1
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://editor.pagescms.org
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx --yes wrangler@4.171.0 deploy --config wrangler.jsonc
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 019a8d102aaba977c4a62ede7d8c6a7a
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: bash scripts/check-deployment.sh https://editor.pagescms.org

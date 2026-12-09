@@ -37,10 +37,13 @@ For a focused browser run use `npm test -- <test-file>`.
 
 ## Website deployment
 
-Cloudflare Workers Builds publishes `main` to https://editor.pagescms.org/.
-Build with `npm run registry:build && npm run build` so Vite copies the current
-registry into `dist/r/`. Deploy with `npx wrangler deploy`. The server bundle
-is only used for prerendering and is excluded from the upload.
+GitHub Actions validates branches and pull requests. A successful push to `main` updates staging. Check the preview and copy the full commit SHA from the successful run.
+
+With production approval, open **Actions → Deploy to production → Run workflow**, select `main` and enter that SHA. From the repository, the equivalent command is `gh workflow run deploy.yml --ref main -f sha=FULL_COMMIT_SHA`. The workflow checks the staging result, rebuilds that revision for production and checks the live endpoint. If verification fails after upload, inspect the active version in Cloudflare before retrying or rolling back.
+
+Keep Workers Builds disabled. Restrict both GitHub environments (`staging` and `production`) to `main` and configure `CLOUDFLARE_API_TOKEN` in each.
+
+The [editor preview](https://staging-editor.pages-cms.workers.dev/) runs on a separate Worker. Production serves https://editor.pagescms.org/ and the public registry.
 
 Check `/` and `/r/editor.json` after deployment. To roll back, restore the
 previous editor Worker version in Cloudflare and revert the offending commit.
@@ -267,16 +270,6 @@ export function EditorWithSourceToggle() {
 | `bindImage` | `(image, src) => (() => void) \| undefined` | - | Attach a display URL and return cleanup, or return undefined to display the saved source. |
 | `editorClassName` | `string` | - | Extra classes for the WYSIWYG surface. |
 | `...props` | `HTMLAttributes<HTMLDivElement>` | - | Forwarded to the root container. |
-
-## Deploy (Cloudflare Pages)
-
-Use Git integration with these settings:
-- Framework preset: `None`
-- Root directory: `editor`
-- Build command: `npm run build`
-- Build output directory: `dist`
-
-This deploys the prerendered static HTML + hydrated React demo.
 
 ### Keeping registry consumers aligned
 
