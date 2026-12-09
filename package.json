@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "validate": "npm test && npm run registry:build && npm run build && cmp public/r/editor.json dist/r/editor.json && npm run fixture:strict && npm run check:registry-deps",
     "test": "playwright test",
     "build": "npm run build:client && npm run build:server && npm run prerender",
     "build:client": "vite build",

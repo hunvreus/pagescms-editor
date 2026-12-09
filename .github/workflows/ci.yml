@@ -25,17 +25,8 @@ jobs:
       - name: Install Playwright
         run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Browser regressions
-        run: npm test
+      - name: Validate editor and published registry
+        run: npm run validate
 
-      - name: Build website and verify the published registry
-        run: |
-          npm run registry:build
-          npm run build
-          cmp public/r/editor.json dist/r/editor.json
-
-      - name: Strict Consumer Fixture
-        run: npm run fixture:strict
-
-      - name: Registry Dependency Contract
-        run: npm run check:registry-deps
+      - name: Check that the committed registry is current
+        run: git diff --exit-code -- public/r
