@@ -27,3 +27,6 @@ jobs:
 
       - name: Validate editor and published registry
         run: npm run validate
+
+      - name: Check that the committed registry is current
+        run: git diff --exit-code -- public/r
