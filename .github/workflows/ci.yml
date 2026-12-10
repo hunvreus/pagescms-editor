@@ -1,11 +1,11 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - "**"
   pull_request:
-
+  push:
+    branches: ['**']
+permissions:
+  contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -30,3 +30,35 @@ jobs:
 
       - name: Check that the committed registry is current
         run: git diff --exit-code -- public/r
+
+  staging:
+    name: Publish and verify staging
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: staging
+    environment:
+      name: staging
+      url: https://staging-editor.pages-cms.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Keep the preview out of search results
+        run: |
+          printf '\n/*\n  X-Robots-Tag: noindex\n' >> dist/_headers
+      - name: Reject superseded staging builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - run: npx --yes wrangler@4.171.0 deploy --config wrangler.staging.jsonc
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 019a8d102aaba977c4a62ede7d8c6a7a
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: bash scripts/check-deployment.sh https://staging-editor.pages-cms.workers.dev
