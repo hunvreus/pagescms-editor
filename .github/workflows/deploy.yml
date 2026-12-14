@@ -41,19 +41,52 @@ jobs:
     environment:
       name: production
       url: https://editor.pagescms.org
+    timeout-minutes: 25
     steps:
+      - name: Ask Cloudflare to build the staged commit
+        shell: bash
+        env:
+          SHA: ${{ inputs.sha }}
+          TRIGGER: ${{ vars.CLOUDFLARE_BUILD_TRIGGER_ID }}
+          TOKEN: ${{ secrets.CLOUDFLARE_BUILDS_TOKEN }}
+        run: |
+          : "${TOKEN:?Missing production CLOUDFLARE_BUILDS_TOKEN}"
+          uuid='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          [[ "$TRIGGER" =~ $uuid ]] || { echo "::error::Invalid production build trigger"; exit 1; }
+          api=https://api.cloudflare.com/client/v4/accounts/019a8d102aaba977c4a62ede7d8c6a7a/builds
+          request() {
+            curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" "$@" |
+              jq -e 'if .success then .result else error("Cloudflare Builds request failed") end'
+          }
+
+          # Only retry reads. A second POST could start a second production deployment.
+          build=$(request "$api/triggers/$TRIGGER/builds" -H 'Content-Type: application/json' \
+            --data "$(jq -nc --arg sha "$SHA" '{commit_hash: $sha}')" | jq -er '.build_uuid')
+          [[ "$build" =~ $uuid ]]
+          echo "Cloudflare build $build for $SHA"
+          while true; do
+            result=$(request --retry 3 "$api/builds/$build")
+            status=$(jq -er '.status' <<< "$result")
+            case "$status" in
+              queued|initializing|running) sleep 10 ;;
+              stopped)
+                jq -e --arg id "$build" --arg trigger "$TRIGGER" --arg sha "$SHA" '
+                  .build_uuid == $id and .trigger.trigger_uuid == $trigger and
+                  .build_trigger_metadata.commit_hash == $sha and .build_outcome == "success"
+                ' <<< "$result" >/dev/null || {
+                  echo "::error::Build $build did not confirm a successful deployment of $SHA"
+                  exit 1
+                }
+                break ;;
+              *) echo "::error::Unexpected Cloudflare build status"; exit 1 ;;
+            esac
+          done
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npx --yes wrangler@4.171.0 deploy --config wrangler.jsonc
-        env:
-          CLOUDFLARE_ACCOUNT_ID: 019a8d102aaba977c4a62ede7d8c6a7a
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - run: bash scripts/check-deployment.sh https://editor.pagescms.org
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/check-deployment.sh
+            /public/r/editor.json
+      - run: bash scripts/check-deployment.sh https://editor.pagescms.org public/r/editor.json
