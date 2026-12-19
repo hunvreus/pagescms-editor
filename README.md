@@ -45,6 +45,8 @@ Keep Workers Builds disabled. Restrict both GitHub environments (`staging` and `
 
 The [editor preview](https://staging-editor.pages-cms.workers.dev/) runs on a separate Worker. Production serves https://editor.pagescms.org/ and the public registry.
 
+Cloudflare manages the custom domain for the `editor` Worker. Keep `route` and `routes` out of `wrangler.jsonc` so releases skip domain updates. If you recreate the Worker, attach `editor.pagescms.org` in Cloudflare.
+
 Check `/` and `/r/editor.json` after deployment. To roll back, restore the
 previous editor Worker version in Cloudflare and revert the offending commit.
 
