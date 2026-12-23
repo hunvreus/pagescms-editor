@@ -302,3 +302,7 @@ Kept `header` and `footer` use the same editable container behavior as `div` and
 Definition lists are visually editable with `html={{ keep: ["dl"] }}`. Their `dt` terms and `dd` descriptions are retained automatically; descriptions accept blocks and nested definition lists, while terms accept inline formatting. Direct description text normalizes into a paragraph. Existing typeset styles cover terms, descriptions, and spacing.
 
 Standalone images support an optional link through the existing Link control. HTML exports `<a><img></a>`; Markdown exports `[![alt](image)](destination)`, or HTML when preserved link-wrapper attributes require it. Image links can be changed or removed without changing the image, and clicks select the image rather than navigate. Destination URLs use the same URI validation as ordinary links.
+
+## License
+
+[MIT](LICENSE)
